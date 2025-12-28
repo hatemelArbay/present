@@ -6,6 +6,7 @@ import { Providers } from "./providers";
 import MixpanelInitializer from "./MixpanelInitializer";
 import { LayoutProvider } from "./(presentation-generator)/context/LayoutContext";
 import { Toaster } from "@/components/ui/sonner";
+import { AuthInitializer } from "@/components/AuthInitializer";
 const inter = localFont({
   src: [
     {
@@ -86,11 +87,13 @@ export default function RootLayout({
         className={`${inter.variable} ${roboto.variable} ${instrument_sans.variable} antialiased`}
       >
         <Providers>
-          <MixpanelInitializer>
-            <LayoutProvider>
-              {children}
-            </LayoutProvider>
-          </MixpanelInitializer>
+          <AuthInitializer>
+            <MixpanelInitializer>
+              <LayoutProvider>
+                {children}
+              </LayoutProvider>
+            </MixpanelInitializer>
+          </AuthInitializer>
         </Providers>
         <Toaster position="top-center" />
       </body>

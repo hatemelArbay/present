@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Authentication</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        button {
+            background: #5146E5;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #3d35b8;
+        }
+        input {
+            padding: 8px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 200px;
+        }
+        .result {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 4px;
+            white-space: pre-wrap;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <h1>Authentication API Test</h1>
+    
+    <div class="test-section">
+        <h2>1. Signup</h2>
+        <input type="email" id="signupEmail" placeholder="Email" value="test@example.com">
+        <input type="password" id="signupPassword" placeholder="Password" value="testpassword123">
+        <button onclick="testSignup()">Sign Up</button>
+        <div id="signupResult" class="result"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>2. Login</h2>
+        <input type="email" id="loginEmail" placeholder="Email" value="test@example.com">
+        <input type="password" id="loginPassword" placeholder="Password" value="testpassword123">
+        <button onclick="testLogin()">Login</button>
+        <div id="loginResult" class="result"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>3. Get Current User</h2>
+        <button onclick="testGetUser()">Get Current User</button>
+        <div id="userResult" class="result"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>4. Check Token</h2>
+        <button onclick="checkToken()">Check Token in localStorage</button>
+        <div id="tokenResult" class="result"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>5. Logout</h2>
+        <button onclick="testLogout()">Clear Token</button>
+        <div id="logoutResult" class="result"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8000/api/v1/users';
+        
+        function showResult(elementId, message, isError = false) {
+            const element = document.getElementById(elementId);
+            element.textContent = message;
+            element.className = `result ${isError ? 'error' : 'success'}`;
+        }
+
+        async function testSignup() {
+            const email = document.getElementById('signupEmail').value;
+            const password = document.getElementById('signupPassword').value;
+            
+            try {
+                const response = await fetch(`${API_BASE}/signup`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ email, password })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    localStorage.setItem('auth_token', data.access_token);
+                    showResult('signupResult', `Success!\nToken: ${data.access_token.substring(0, 20)}...\nUser ID: ${data.user_id}\nEmail: ${data.email}`);
+                } else {
+                    showResult('signupResult', `Error: ${data.detail || JSON.stringify(data)}`, true);
+                }
+            } catch (error) {
+                showResult('signupResult', `Error: ${error.message}`, true);
+            }
+        }
+
+        async function testLogin() {
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+            
+            try {
+                const response = await fetch(`${API_BASE}/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ email, password })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    localStorage.setItem('auth_token', data.access_token);
+                    showResult('loginResult', `Success!\nToken: ${data.access_token.substring(0, 20)}...\nUser ID: ${data.user_id}\nEmail: ${data.email}`);
+                } else {
+                    showResult('loginResult', `Error: ${data.detail || JSON.stringify(data)}`, true);
+                }
+            } catch (error) {
+                showResult('loginResult', `Error: ${error.message}`, true);
+            }
+        }
+
+        async function testGetUser() {
+            const token = localStorage.getItem('auth_token');
+            
+            if (!token) {
+                showResult('userResult', 'No token found. Please login first.', true);
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_BASE}/me`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showResult('userResult', `User Info:\n${JSON.stringify(data, null, 2)}`);
+                } else {
+                    showResult('userResult', `Error: ${data.detail || JSON.stringify(data)}`, true);
+                }
+            } catch (error) {
+                showResult('userResult', `Error: ${error.message}`, true);
+            }
+        }
+
+        function checkToken() {
+            const token = localStorage.getItem('auth_token');
+            if (token) {
+                showResult('tokenResult', `Token found:\n${token.substring(0, 50)}...\n\nFull token length: ${token.length} characters`);
+            } else {
+                showResult('tokenResult', 'No token found in localStorage', true);
+            }
+        }
+
+        function testLogout() {
+            localStorage.removeItem('auth_token');
+            showResult('logoutResult', 'Token removed from localStorage');
+        }
+    </script>
+</body>
+</html>
+

@@ -22,6 +22,9 @@ dependencies = [
     "pdfplumber>=0.11.7",
     "pytest>=8.4.1",
     "python-pptx>=1.0.2",
+    "python-jose[cryptography]>=3.3.0",
+    "passlib[bcrypt]>=1.7.4",
+    "python-multipart>=0.0.6",
     "redis>=6.2.0",
     "sqlmodel>=0.0.24",
 ]

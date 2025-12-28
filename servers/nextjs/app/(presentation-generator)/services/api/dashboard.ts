@@ -45,6 +45,29 @@ export class DashboardApi {
       throw error;
     }
   }
+
+  static async getMyPresentations(): Promise<PresentationResponse[]> {
+    try {
+      const response = await fetch(
+        `/api/v1/ppt/presentation/my-presentations`,
+        {
+          method: "GET",
+          headers: getHeader(),
+        }
+      );
+      
+      // Handle the special case where 404 means "no presentations found"
+      if (response.status === 404) {
+        console.log("No presentations found");
+        return [];
+      }
+      
+      return await ApiResponseHandler.handleResponse(response, "Failed to fetch my presentations");
+    } catch (error) {
+      console.error("Error fetching my presentations:", error);
+      throw error;
+    }
+  }
   
   static async getPresentation(id: string) {
     try {

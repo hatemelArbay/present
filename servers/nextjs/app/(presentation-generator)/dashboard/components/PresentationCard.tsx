@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 
 import { Card } from "@/components/ui/card";
 import { DashboardApi } from "@/app/(presentation-generator)/services/api/dashboard";
@@ -11,6 +11,9 @@ import {
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useTemplateLayouts } from "@/app/(presentation-generator)/hooks/useTemplateLayouts";
+import { Download, Edit } from "lucide-react";
+import { PresentationGenerationApi } from "@/app/(presentation-generator)/services/api/presentation-generation";
+import { PptxPresentationModel } from "@/types/pptx_models";
 
 export const PresentationCard = ({
   id,
@@ -35,10 +38,15 @@ export const PresentationCard = ({
     router.push(`/presentation?id=${id}`);
   };
 
+  const [isDownloading, setIsDownloading] = useState(false);
+
   const handleDelete = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
 
+    if (!confirm("Are you sure you want to delete this presentation?")) {
+      return;
+    }
 
     const response = await DashboardApi.deletePresentation(id);
 
@@ -51,6 +59,98 @@ export const PresentationCard = ({
       }
     } else {
       toast.error("Error deleting presentation");
+    }
+  };
+
+  const handleEdit = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    router.push(`/presentation?id=${id}`);
+  };
+
+  const get_presentation_pptx_model = async (id: string): Promise<PptxPresentationModel> => {
+    const response = await fetch(`/api/presentation_to_pptx_model?id=${id}`);
+    if (!response.ok) {
+      throw new Error('Failed to get PPTX model');
+    }
+    const pptx_model = await response.json();
+    return pptx_model;
+  };
+
+  const downloadLink = (path: string) => {
+    const link = document.createElement('a');
+    link.href = path;
+    link.download = path.split('/').pop() || 'download';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleDownloadPptx = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    try {
+      setIsDownloading(true);
+      const pptx_model = await get_presentation_pptx_model(id);
+      if (!pptx_model) {
+        throw new Error("Failed to get presentation PPTX model");
+      }
+      const pptx_path = await PresentationGenerationApi.exportAsPPTX(pptx_model);
+      if (pptx_path) {
+        downloadLink(pptx_path);
+        toast.success("Presentation downloaded", {
+          description: "Your presentation has been downloaded successfully",
+        });
+      } else {
+        throw new Error("No path returned from export");
+      }
+    } catch (error) {
+      console.error("Error downloading presentation:", error);
+      toast.error("Failed to download presentation", {
+        description: "Please try again later",
+      });
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const handleDownloadPdf = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    try {
+      setIsDownloading(true);
+      const response = await fetch('/api/export-as-pdf', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          id: id,
+          title: title,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to export PDF');
+      }
+
+      const data = await response.json();
+      const pdfPath = data.path;
+
+      downloadLink(pdfPath);
+
+      toast.success("PDF downloaded", {
+        description: "Your presentation PDF has been downloaded successfully",
+      });
+    } catch (error) {
+      console.error("Error downloading PDF:", error);
+      toast.error("Failed to download PDF", {
+        description: "Please try again later",
+      });
+    } finally {
+      setIsDownloading(false);
     }
   };
   return (
@@ -73,13 +173,37 @@ export const PresentationCard = ({
               <DotsVerticalIcon className="w-4 h-4 text-gray-500" />
 
             </PopoverTrigger>
-            <PopoverContent align="end" className="bg-white w-[200px]">
+            <PopoverContent align="end" className="bg-white w-[200px] p-2">
               <button
-                className="flex items-center justify-between w-full px-2 py-1 hover:bg-gray-100"
+                className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-100 rounded-md text-left"
+                onClick={handleEdit}
+              >
+                <Edit className="w-4 h-4" />
+                <span>Edit</span>
+              </button>
+              <button
+                className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-100 rounded-md text-left"
+                onClick={handleDownloadPptx}
+                disabled={isDownloading}
+              >
+                <Download className="w-4 h-4" />
+                <span>{isDownloading ? "Downloading..." : "Download PPTX"}</span>
+              </button>
+              <button
+                className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-100 rounded-md text-left"
+                onClick={handleDownloadPdf}
+                disabled={isDownloading}
+              >
+                <Download className="w-4 h-4" />
+                <span>{isDownloading ? "Downloading..." : "Download PDF"}</span>
+              </button>
+              <div className="border-t my-1"></div>
+              <button
+                className="flex items-center gap-2 w-full px-3 py-2 hover:bg-red-50 rounded-md text-left text-red-600"
                 onClick={handleDelete}
               >
-                <p>Delete</p>
-                <TrashIcon className="w-4 h-4 text-red-500" />
+                <TrashIcon className="w-4 h-4" />
+                <span>Delete</span>
               </button>
             </PopoverContent>
           </Popover>

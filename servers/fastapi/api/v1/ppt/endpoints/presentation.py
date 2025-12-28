@@ -50,6 +50,8 @@ from services.pptx_presentation_creator import PptxPresentationCreator
 from models.sql.async_presentation_generation_status import (
     AsyncPresentationGenerationTaskModel,
 )
+from api.v1.users.dependencies import get_current_user_dependency, get_current_user_optional
+from models.sql.user import User
 from utils.asset_directory_utils import get_exports_directory, get_images_directory
 from utils.llm_calls.generate_presentation_structure import (
     generate_presentation_structure,
@@ -69,6 +71,42 @@ import uuid
 
 
 PRESENTATION_ROUTER = APIRouter(prefix="/presentation", tags=["Presentation"])
+
+
+@PRESENTATION_ROUTER.get("/my-presentations", response_model=List[PresentationWithSlides])
+async def get_my_presentations(
+    sql_session: AsyncSession = Depends(get_async_session),
+    current_user: User = Depends(get_current_user_dependency),
+):
+    """Get all presentations for the current authenticated user."""
+    result = await sql_session.execute(
+        select(PresentationModel).where(PresentationModel.user_id == current_user.id).order_by(PresentationModel.created_at.desc())
+    )
+    presentations = result.scalars().all()
+    
+    presentations_with_slides = []
+    for presentation in presentations:
+        result = await sql_session.execute(
+            select(SlideModel).where(SlideModel.presentation == presentation.id).order_by(SlideModel.index)
+        )
+        slides = result.scalars().all()
+        
+        presentations_with_slides.append(
+            PresentationWithSlides(
+                id=presentation.id,
+                content=presentation.content,
+                n_slides=presentation.n_slides,
+                language=presentation.language,
+                title=presentation.title,
+                created_at=presentation.created_at,
+                updated_at=presentation.updated_at,
+                tone=presentation.tone,
+                verbosity=presentation.verbosity,
+                slides=list(slides),
+            )
+        )
+    
+    return presentations_with_slides
 
 
 @PRESENTATION_ROUTER.get("/all", response_model=List[PresentationWithSlides])
@@ -116,11 +154,21 @@ async def get_presentation(
 
 @PRESENTATION_ROUTER.delete("/{id}", status_code=204)
 async def delete_presentation(
-    id: uuid.UUID, sql_session: AsyncSession = Depends(get_async_session)
+    id: uuid.UUID,
+    sql_session: AsyncSession = Depends(get_async_session),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     presentation = await sql_session.get(PresentationModel, id)
     if not presentation:
         raise HTTPException(404, "Presentation not found")
+    
+    # If user is authenticated, ensure they own the presentation
+    if current_user:
+        if not presentation.user_id or presentation.user_id != current_user.id:
+            raise HTTPException(403, "You don't have permission to delete this presentation")
+    elif presentation.user_id:
+        # If presentation has an owner but user is not authenticated, don't allow deletion
+        raise HTTPException(401, "Authentication required to delete this presentation")
 
     await sql_session.delete(presentation)
     await sql_session.commit()
@@ -139,6 +187,7 @@ async def create_presentation(
     include_title_slide: Annotated[bool, Body()] = True,
     web_search: Annotated[bool, Body()] = False,
     sql_session: AsyncSession = Depends(get_async_session),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
 
     if include_table_of_contents and n_slides < 3:
@@ -151,6 +200,7 @@ async def create_presentation(
 
     presentation = PresentationModel(
         id=presentation_id,
+        user_id=current_user.id if current_user else None,
         content=content,
         n_slides=n_slides,
         language=language,
@@ -447,7 +497,8 @@ async def export_presentation_as_pptx_or_pdf(
 async def check_if_api_request_is_valid(
     request: GeneratePresentationRequest,
     sql_session: AsyncSession = Depends(get_async_session),
-) -> Tuple[uuid.UUID,]:
+    current_user: Optional[User] = Depends(get_current_user_optional),
+) -> Tuple[uuid.UUID, Optional[uuid.UUID]]:
     presentation_id = uuid.uuid4()
     print(f"Presentation ID: {presentation_id}")
 
@@ -484,7 +535,7 @@ async def check_if_api_request_is_valid(
                 detail="Template not found. Please use a valid template.",
             )
 
-    return (presentation_id,)
+    return (presentation_id, current_user.id if current_user else None)
 
 
 async def generate_presentation_handler(
@@ -492,6 +543,7 @@ async def generate_presentation_handler(
     presentation_id: uuid.UUID,
     async_status: Optional[AsyncPresentationGenerationTaskModel],
     sql_session: AsyncSession = Depends(get_async_session),
+    user_id: Optional[uuid.UUID] = None,
 ):
     try:
         using_slides_markdown = False
@@ -651,6 +703,7 @@ async def generate_presentation_handler(
         # Create PresentationModel
         presentation = PresentationModel(
             id=presentation_id,
+            user_id=user_id,
             content=request.content,
             n_slides=request.n_slides,
             language=request.language,
@@ -805,11 +858,12 @@ async def generate_presentation_handler(
 async def generate_presentation_sync(
     request: GeneratePresentationRequest,
     sql_session: AsyncSession = Depends(get_async_session),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     try:
-        (presentation_id,) = await check_if_api_request_is_valid(request, sql_session)
+        (presentation_id, user_id) = await check_if_api_request_is_valid(request, sql_session, current_user)
         return await generate_presentation_handler(
-            request, presentation_id, None, sql_session
+            request, presentation_id, None, sql_session, user_id
         )
     except Exception:
         traceback.print_exc()
@@ -823,9 +877,10 @@ async def generate_presentation_async(
     request: GeneratePresentationRequest,
     background_tasks: BackgroundTasks,
     sql_session: AsyncSession = Depends(get_async_session),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     try:
-        (presentation_id,) = await check_if_api_request_is_valid(request, sql_session)
+        (presentation_id, user_id) = await check_if_api_request_is_valid(request, sql_session, current_user)
 
         async_status = AsyncPresentationGenerationTaskModel(
             status="pending",
@@ -841,6 +896,7 @@ async def generate_presentation_async(
             presentation_id,
             async_status=async_status,
             sql_session=sql_session,
+            user_id=user_id,
         )
         return async_status
 

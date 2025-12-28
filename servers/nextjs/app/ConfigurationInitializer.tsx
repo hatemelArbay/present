@@ -12,13 +12,21 @@ export function ConfigurationInitializer({ children }: { children: React.ReactNo
   const dispatch = useDispatch();
 
   const [isLoading, setIsLoading] = useState(true);
+  const [isMounted, setIsMounted] = useState(false);
   const router = useRouter();
   const route = usePathname();
 
+  // Track if component is mounted to avoid hydration mismatch
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
   // Fetch user config state
   useEffect(() => {
-    fetchUserConfigState();
-  }, []);
+    if (isMounted) {
+      fetchUserConfigState();
+    }
+  }, [isMounted]);
 
   const setLoadingToFalseAfterNavigatingTo = (pathname: string) => {
     const interval = setInterval(() => {
@@ -105,7 +113,8 @@ export function ConfigurationInitializer({ children }: { children: React.ReactNo
   }
 
 
-  if (isLoading) {
+  // Show loading state during initial mount or while loading
+  if (!isMounted || isLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-[#E9E8F8] via-[#F5F4FF] to-[#E0DFF7] flex items-center justify-center p-4">
         <div className="max-w-md w-full">
@@ -144,5 +153,5 @@ export function ConfigurationInitializer({ children }: { children: React.ReactNo
     );
   }
 
-  return children;
+  return <>{children}</>;
 }

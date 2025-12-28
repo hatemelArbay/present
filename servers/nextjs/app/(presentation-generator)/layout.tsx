@@ -1,12 +1,16 @@
+"use client";
+
 import React from 'react'
 import { ConfigurationInitializer } from '../ConfigurationInitializer'
+import ProtectedRoute from '@/components/ProtectedRoute'
+
 const layout = ({ children }: { children: React.ReactNode }) => {
   return (
-    <div>
+    <ProtectedRoute>
       <ConfigurationInitializer>
         {children}
       </ConfigurationInitializer>
-    </div>
+    </ProtectedRoute>
   )
 }
 
